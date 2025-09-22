@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monster Jump</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #87CEEB; /* Sky Blue */
+            font-family: 'Fredoka One', cursive;
+            overflow: hidden;
+            color: #333;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            height: 100%;
+            max-height: 600px;
+            background: #87CEEB;
+            border-radius: 20px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2), 0 6px 6px rgba(0,0,0,0.25);
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            background-color: rgba(0, 0, 0, 0.4);
+            color: white;
+            padding: 20px;
+            box-sizing: border-box;
+            transition: opacity 0.3s ease;
+        }
+
+        .hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        h1 {
+            font-size: 3rem;
+            margin: 0;
+            text-shadow: 3px 3px 0px #ff6b6b;
+        }
+
+        p {
+            font-size: 1.2rem;
+            margin: 15px 0;
+        }
+
+        .button {
+            padding: 15px 30px;
+            font-size: 1.5rem;
+            font-family: 'Fredoka One', cursive;
+            background-color: #4ECDC4;
+            color: white;
+            border: none;
+            border-radius: 15px;
+            cursor: pointer;
+            box-shadow: 0 5px 0px #2a9d8f;
+            transition: all 0.1s ease-in-out;
+        }
+        
+        .button:active {
+            transform: translateY(5px);
+            box-shadow: 0 0px 0px #2a9d8f;
+        }
+        
+        #score-display {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 2rem;
+            color: white;
+            text-shadow: 2px 2px 0px #333;
+        }
+
+        /* Styles for the leaderboard */
+        #leaderboard-list {
+            list-style: none;
+            padding: 0;
+            margin: 10px 0;
+            width: 80%;
+            max-height: 250px;
+            overflow-y: auto;
+            background-color: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+        }
+
+        #leaderboard-list li {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 15px;
+            font-size: 1.1rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        #leaderboard-list li:last-child {
+            border-bottom: none;
+        }
+
+        #leaderboard-list li .rank {
+            font-weight: bold;
+            margin-right: 10px;
+        }
+
+        #leaderboard-list li .name {
+            flex-grow: 1;
+            text-align: left;
+        }
+        
+        #game-over-screen .input-group {
+            margin: 15px 0;
+        }
+
+        #game-over-screen input {
+            padding: 10px;
+            font-size: 1rem;
+            border-radius: 10px;
+            border: none;
+            font-family: 'Fredoka One', cursive;
+            text-align: center;
+            width: 70%;
+            margin-bottom: 10px;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        <div id="score-display">Score: 0</div>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="ui-overlay">
+            <h1>Monster Jump</h1>
+            <p>Tap, click, or press Spacebar to jump from platform to platform!</p>
+            <p>Don't fall down!</p>
+            <button id="start-button" class="button">Start Game</button>
+            <button id="leaderboard-button-start" class="button" style="margin-top: 10px; background-color: #fca311;">Leaderboard</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="ui-overlay hidden">
+            <h1>Game Over</h1>
+            <p id="final-score">Your score: 0</p>
+            <div id="score-submission" class="input-group">
+                <input type="text" id="player-name" placeholder="Enter your name" maxlength="10">
+                <button id="submit-score-button" class="button">Submit Score</button>
+            </div>
+            <div id="post-submission-buttons">
+                 <button id="restart-button" class="button">Play Again</button>
+                 <button id="leaderboard-button-end" class="button" style="margin-top: 10px; background-color: #fca311;">Leaderboard</button>
+            </div>
+        </div>
+
+        <!-- Leaderboard Screen -->
+        <div id="leaderboard-screen" class="ui-overlay hidden">
+            <h1>High Scores</h1>
+            <ul id="leaderboard-list">
+                <!-- Scores will be populated by JS -->
+                <li>Loading...</li>
+            </ul>
+            <button id="close-leaderboard-button" class="button">Close</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const gameContainer = document.getElementById('game-container');
+        const scoreDisplay = document.getElementById('score-display');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const startButton = document.getElementById('start-button');
+        const restartButton = document.getElementById('restart-button');
+        const finalScoreElement = document.getElementById('final-score');
+        const leaderboardScreen = document.getElementById('leaderboard-screen');
+        const leaderboardButtonStart = document.getElementById('leaderboard-button-start');
+        const leaderboardButtonEnd = document.getElementById('leaderboard-button-end');
+        const closeLeaderboardButton = document.getElementById('close-leaderboard-button');
+        const leaderboardList = document.getElementById('leaderboard-list');
+        const scoreSubmission = document.getElementById('score-submission');
+        const postSubmissionButtons = document.getElementById('post-submission-buttons');
+        const playerNameInput = document.getElementById('player-name');
+        const submitScoreButton = document.getElementById('submit-score-button');
+
+        let canvasWidth, canvasHeight;
+
+        // --- Firebase Variables ---
+        let app, db, auth, userId;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // --- Game Variables ---
+        let player, platforms, gravity, scrollSpeed, score, gameState;
+        let clouds;
+        let mountains;
+        let lavaWaveOffset = 0;
+
+        // --- Pixel Art Sprites ---
+        // 1: body, 2: eye white, 3: eye pupil, 4: shadow
+        const idleSprite = [
+            "  111111  ",
+            " 11111111 ",
+            "1111111111",
+            "1221111221",
+            "1231111231",
+            "1111111111",
+            "1114444111",
+            " 11444411 ",
+            " 11    11 ",
+            "11      11"
+        ];
+
+        const inAirSprite = [
+            "          ",
+            "  111111  ",
+            " 11111111 ",
+            "1111111111",
+            "1221111221",
+            "1231111231",
+            "111 33 111",
+            " 11111111 ",
+            "   11  11   ",
+            "  11    11  "
+        ];
+
+        // --- Firebase Functions ---
+        async function initFirebase() {
+            try {
+                const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                    } else {
+                        if (typeof __initial_auth_token !== 'undefined') {
+                            await signInWithCustomToken(auth, __initial_auth_token);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    }
+                });
+
+            } catch (e) {
+                console.error("Firebase initialization failed", e);
+            }
+        }
+
+        async function saveScore(name, score) {
+            if (!db || !userId) {
+                console.error("Firestore not initialized or user not logged in.");
+                return;
+            }
+            try {
+                const highscoresCollection = collection(db, `/artifacts/${appId}/public/data/highscores`);
+                await addDoc(highscoresCollection, {
+                    name: name,
+                    score: score,
+                    createdAt: new Date()
+                });
+                console.log("Score saved successfully!");
+            } catch (error) {
+                console.error("Error writing document: ", error);
+            }
+        }
+
+        async function fetchAndShowLeaderboard() {
+            if (!db) return;
+            leaderboardList.innerHTML = '<li>Loading...</li>';
+            leaderboardScreen.classList.remove('hidden');
+
+            try {
+                const highscoresCollection = collection(db, `/artifacts/${appId}/public/data/highscores`);
+                const q = query(highscoresCollection, limit(10));
+                
+                const querySnapshot = await getDocs(q);
+                let scores = [];
+                querySnapshot.forEach((doc) => {
+                    scores.push(doc.data());
+                });
+
+                // Sort in memory since orderBy can be unreliable without composite indexes
+                scores.sort((a, b) => b.score - a.score);
+
+                leaderboardList.innerHTML = '';
+                if (scores.length === 0) {
+                    leaderboardList.innerHTML = '<li>No scores yet!</li>';
+                } else {
+                    scores.forEach((s, index) => {
+                        const li = document.createElement('li');
+                        li.innerHTML = `
+                            <span class="rank">${index + 1}.</span>
+                            <span class="name">${s.name}</span>
+                            <span class="score">${s.score}</span>
+                        `;
+                        leaderboardList.appendChild(li);
+                    });
+                }
+            } catch (error) {
+                console.error("Error fetching scores: ", error);
+                leaderboardList.innerHTML = '<li>Could not load scores.</li>';
+            }
+        }
+
+        // --- Game Setup Functions ---
+
+        function resizeCanvas() {
+            canvasWidth = gameContainer.clientWidth;
+            canvasHeight = gameContainer.clientHeight;
+            canvas.width = canvasWidth;
+            canvas.height = canvasHeight;
+        }
+
+        function init() {
+            // Player properties
+            player = {
+                x: canvasWidth / 4,
+                y: canvasHeight / 2,
+                width: 40,
+                height: 40,
+                velocityY: 0,
+                isJumping: false,
+                color: '#5B99E8', // A nice blue color
+                onPlatform: false,
+                bobbleAngle: Math.random() * Math.PI * 2
+            };
+
+            // Game properties
+            platforms = [];
+            gravity = 0.5;
+            scrollSpeed = 3;
+            score = 0;
+            gameState = 'start';
+            
+            scoreDisplay.textContent = 'Score: 0';
+            scoreDisplay.style.display = 'none';
+
+            generateInitialMountains();
+            generateInitialClouds();
+            generateInitialPlatforms();
+        }
+
+        function generateInitialMountains() {
+            mountains = [
+                { color: 'rgba(40, 60, 40, 0.1)', speed: 0.1, peaks: [] }, // Farthest shadow layer
+                { color: '#9DB1A3', speed: 0.15, peaks: [] }, // Far green mountains
+                { color: '#AEC3B0', speed: 0.2, peaks: [] }  // Closer green mountains
+            ];
+            const baseMountainHeight = canvasHeight / 2;
+
+            mountains.forEach((layer, index) => {
+                let currentX = -50;
+                while (currentX < canvasWidth + 100) {
+                    const width = Math.random() * 200 + 150;
+                    const height = (Math.random() * 100 + 50) * (1 + index * 0.3);
+                    layer.peaks.push({ x: currentX, y: canvasHeight, width: width, height: height });
+                    currentX += width - Math.random() * 80; // Overlap them slightly
+                }
+            });
+        }
+
+        function generateInitialClouds() {
+            clouds = [];
+            for (let i = 0; i < 8; i++) {
+                const cloud = {
+                    x: Math.random() * canvasWidth,
+                    y: Math.random() * (canvasHeight / 2.5) + 20,
+                    speed: Math.random() * 0.5 + 0.2,
+                    blocks: []
+                };
+
+                // Create a main body block
+                const mainWidth = Math.floor(Math.random() * 4 + 4) * 10;
+                const mainHeight = Math.floor(Math.random() * 2 + 2) * 10;
+                cloud.blocks.push({ dx: 0, dy: 0, w: mainWidth, h: mainHeight });
+
+                // Add a few smaller blocks around it for a fluffy 8-bit look
+                for (let j = 0; j < 3; j++) {
+                    cloud.blocks.push({
+                        dx: (Math.random() - 0.5) * mainWidth,
+                        dy: (Math.random() - 0.5) * mainHeight,
+                        w: Math.floor(Math.random() * 3 + 2) * 10,
+                        h: Math.floor(Math.random() * 2 + 1) * 10
+                    });
+                }
+                clouds.push(cloud);
+            }
+        }
+
+        function generateInitialPlatforms() {
+            platforms = [];
+            let platformY = canvasHeight - 50;
+            
+            // Create the first platform for the player to stand on
+            platforms.push({
+                x: player.x - 30,
+                y: player.y + player.height + 50,
+                width: 100,
+                height: 20
+            });
+            
+            // Generate a few more platforms to start
+            for (let i = 0; i < 10; i++) {
+                let lastPlatform = platforms[platforms.length - 1];
+                generateNewPlatform(lastPlatform);
+            }
+        }
+        
+        function generateNewPlatform(lastPlatform) {
+            const minGapX = 80;
+            const maxGapX = 150;
+            const maxGapY = 80;
+
+            const newWidth = Math.random() * (120 - 60) + 60;
+            const newX = lastPlatform.x + lastPlatform.width + minGapX + Math.random() * (maxGapX - minGapX);
+            const newY = lastPlatform.y + (Math.random() - 0.5) * maxGapY * 2;
+            
+            platforms.push({
+                x: newX,
+                y: Math.max(100, Math.min(canvasHeight - 80, newY)),
+                width: newWidth,
+                height: 20
+            });
+        }
+        
+        // --- Drawing Functions ---
+
+        function drawLava() {
+            const lavaHeight = 50;
+            const startY = canvasHeight - lavaHeight;
+            const pixelSize = 10;
+            const baseColor = '#ff4500'; // OrangeRed
+            const highlightColor1 = '#ff8c00'; // DarkOrange
+            const highlightColor2 = '#ffd700'; // Gold
+
+            // Draw the main body of lava with a wavy pattern
+            for (let y = 0; y < lavaHeight; y += pixelSize) {
+                for (let x = 0; x < canvasWidth; x += pixelSize) {
+                    const wave = Math.sin((x + y * 10 + lavaWaveOffset) * 0.05) + Math.cos((x * 2 - lavaWaveOffset) * 0.02);
+                    if (wave > 1.2) {
+                        ctx.fillStyle = highlightColor2;
+                    } else if (wave > 0.5) {
+                        ctx.fillStyle = highlightColor1;
+                    } else {
+                        ctx.fillStyle = baseColor;
+                    }
+                    ctx.fillRect(x, startY + y, pixelSize, pixelSize);
+                }
+            }
+
+            // Draw some "bubbles" on the surface
+            ctx.fillStyle = highlightColor2;
+            for(let i = 0; i < canvasWidth / 50; i++) {
+                const bubbleX = (lavaWaveOffset * 1.5 + i * 137.5) % (canvasWidth + 20) - 10;
+                const bubbleYOffset = Math.abs(Math.sin((lavaWaveOffset + i * 50) * 0.05)) * 15;
+                const bubbleSize = Math.max(0, Math.cos((lavaWaveOffset + i * 75) * 0.03) * pixelSize);
+
+                if (bubbleSize > pixelSize / 2) {
+                     ctx.fillRect(bubbleX - bubbleSize / 2, startY - bubbleYOffset - bubbleSize, bubbleSize, bubbleSize);
+                }
+            }
+        }
+
+        function drawMountains() {
+            mountains.forEach(layer => {
+                ctx.fillStyle = layer.color;
+                layer.peaks.forEach(peak => {
+                    ctx.beginPath();
+                    ctx.moveTo(peak.x, peak.y); // bottom-left
+                    ctx.lineTo(peak.x + peak.width / 2, peak.y - peak.height); // peak
+                    ctx.lineTo(peak.x + peak.width, peak.y); // bottom-right
+                    ctx.closePath();
+                    ctx.fill();
+                });
+            });
+        }
+
+        function drawClouds() {
+            const cloudColor = 'rgba(255, 255, 255, 0.9)';
+            const cloudShadow = 'rgba(0, 0, 0, 0.1)';
+
+            clouds.forEach(cloud => {
+                 cloud.blocks.forEach(block => {
+                    // Draw shadow first
+                    ctx.fillStyle = cloudShadow;
+                    ctx.fillRect(
+                        Math.floor((cloud.x + block.dx) / 10) * 10 + 5,
+                        Math.floor((cloud.y + block.dy) / 10) * 10 + 5,
+                        block.w,
+                        block.h
+                    );
+                    // Draw main cloud block
+                    ctx.fillStyle = cloudColor;
+                    ctx.fillRect(
+                        Math.floor((cloud.x + block.dx) / 10) * 10,
+                        Math.floor((cloud.y + block.dy) / 10) * 10,
+                        block.w,
+                        block.h
+                    );
+                });
+            });
+        }
+
+        function drawSpriteFromString(sprite, x, y, scale) {
+            const colors = {
+                '1': player.color,
+                '2': 'white',
+                '3': 'black',
+                '4': '#3a7cdb' // A darker blue for shadow
+            };
+
+            for (let row = 0; row < sprite.length; row++) {
+                for (let col = 0; col < sprite[row].length; col++) {
+                    const colorCode = sprite[row][col];
+                    if (colorCode !== ' ') {
+                        ctx.fillStyle = colors[colorCode];
+                        ctx.fillRect(Math.floor(x + col * scale), Math.floor(y + row * scale), scale, scale);
+                    }
+                }
+            }
+        }
+        
+        function drawPlayer() {
+            let bobbleOffsetY = 0;
+            if (player.onPlatform) {
+                bobbleOffsetY = Math.sin(player.bobbleAngle) * 2;
+                drawSpriteFromString(idleSprite, player.x, player.y + bobbleOffsetY, 4);
+            } else {
+                drawSpriteFromString(inAirSprite, player.x, player.y, 4);
+            }
+        }
+
+        function drawPixelPlatform(platform) {
+            const pixelSize = 5;
+            const grassColor = '#78C850';
+            const grassHighlight = '#98E070';
+            const dirtColor = '#A0522D';
+            const dirtHighlight = '#C0724D';
+
+            // --- Draw Grass Top ---
+            const grassHeightInPixels = 2; // This is 10px total height
+            const grassStartY = Math.floor(platform.y);
+            
+            for (let y = 0; y < grassHeightInPixels; y++) {
+                for (let x = 0; x < platform.width / pixelSize; x++) {
+                    ctx.fillStyle = ((x + y) % 2 === 0) ? grassColor : grassHighlight;
+                    ctx.fillRect(Math.floor(platform.x + x * pixelSize), grassStartY + y * pixelSize, pixelSize, pixelSize);
+                }
+            }
+
+            // --- Draw Dirt Pillar down to the bottom ---
+            const dirtStartY = grassStartY + grassHeightInPixels * pixelSize;
+            const dirtHeight = canvasHeight - dirtStartY;
+            const dirtHeightInPixels = Math.ceil(dirtHeight / pixelSize);
+            const platformXInPixels = Math.floor(platform.x / pixelSize);
+
+            for (let y = 0; y < dirtHeightInPixels; y++) {
+                for (let x = 0; x < platform.width / pixelSize; x++) {
+                     // Using an absolute pixel coordinate for consistent patterning as it scrolls
+                     const absoluteY = Math.floor(dirtStartY / pixelSize) + y;
+                     ctx.fillStyle = ((platformXInPixels + x + absoluteY * 2) % 3 === 0) ? dirtHighlight : dirtColor;
+                    ctx.fillRect(
+                        Math.floor(platform.x + x * pixelSize), 
+                        dirtStartY + y * pixelSize, 
+                        pixelSize, 
+                        pixelSize
+                    );
+                }
+            }
+        }
+
+
+        function drawPlatforms() {
+            platforms.forEach(platform => {
+                drawPixelPlatform(platform);
+            });
+        }
+
+        // --- Update Functions ---
+
+        function updatePlayer() {
+            // Apply gravity
+            player.velocityY += gravity;
+            player.y += player.velocityY;
+
+            player.isJumping = player.velocityY < 0;
+
+            let onPlatform = false;
+            // Check for collision with platforms only when falling
+            if (player.velocityY >= 0) {
+                platforms.forEach(platform => {
+                    if (
+                        player.x < platform.x + platform.width &&
+                        player.x + player.width > platform.x &&
+                        player.y + player.height > platform.y &&
+                        player.y + player.height < platform.y + platform.height + 10
+                    ) {
+                        player.velocityY = 0;
+                        player.y = platform.y - player.height;
+                        onPlatform = true;
+                    }
+                });
+            }
+            
+            player.onPlatform = onPlatform;
+            if (player.onPlatform) {
+                player.bobbleAngle += 0.2;
+            }
+
+             // The player's X position is fixed, but we move them back if they hit the edge to simulate scrolling stopping
+            if(player.x < 0) player.x = 0;
+            
+            // Check for game over
+            if (player.y > canvasHeight) {
+                endGame();
+            }
+        }
+        
+        function updatePlatforms() {
+            platforms.forEach(platform => {
+                platform.x -= scrollSpeed;
+            });
+            
+            // Remove platforms that are off-screen
+            platforms = platforms.filter(platform => platform.x + platform.width > 0);
+
+            // Add new platforms if needed
+            const lastPlatform = platforms[platforms.length - 1];
+            if (lastPlatform.x + lastPlatform.width < canvasWidth) {
+                generateNewPlatform(lastPlatform);
+            }
+        }
+        
+        function updateMountains() {
+            mountains.forEach(layer => {
+                layer.peaks.forEach(peak => {
+                    peak.x -= layer.speed;
+                });
+
+                // Check if first mountain is off-screen and cycle it to the back
+                let firstPeak = layer.peaks[0];
+                if (firstPeak.x + firstPeak.width < 0) {
+                    let lastPeak = layer.peaks[layer.peaks.length - 1];
+                    firstPeak.x = lastPeak.x + lastPeak.width - Math.random() * 80;
+                    layer.peaks.shift();
+                    layer.peaks.push(firstPeak);
+                }
+            });
+        }
+
+        function updateLava() {
+            lavaWaveOffset += 0.5;
+        }
+
+        function updateClouds() {
+            clouds.forEach(cloud => {
+                cloud.x -= cloud.speed;
+                // If cloud moves off-screen, reset it to the right side
+                const cloudWidth = Math.max(...cloud.blocks.map(b => b.dx + b.w));
+                if (cloud.x + cloudWidth < 0) {
+                    cloud.x = canvasWidth + 20;
+                    cloud.y = Math.random() * (canvasHeight / 2.5) + 20;
+                }
+            });
+        }
+        
+        function updateGame() {
+            updatePlayer();
+            updatePlatforms();
+            updateMountains();
+            updateClouds();
+            updateLava();
+            
+            // Increase score and difficulty
+            score++;
+            scoreDisplay.textContent = `Score: ${score}`;
+            if (score % 200 === 0 && scrollSpeed < 7) {
+                scrollSpeed += 0.2;
+            }
+        }
+
+        // --- Game Loop ---
+        
+        function gameLoop() {
+            if (gameState !== 'playing') return;
+
+            ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+            
+            drawMountains();
+            drawClouds();
+            drawLava();
+            
+            updateGame();
+            
+            drawPlatforms();
+            drawPlayer();
+
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // --- Game State Management ---
+        
+        function startGame() {
+            resizeCanvas();
+            init();
+            gameState = 'playing';
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            scoreDisplay.style.display = 'block';
+            gameLoop();
+        }
+
+        function endGame() {
+            gameState = 'gameOver';
+            finalScoreElement.textContent = `Your score: ${score}`;
+            gameOverScreen.classList.remove('hidden');
+            scoreSubmission.style.display = 'block';
+            postSubmissionButtons.style.display = 'none';
+        }
+
+        // --- Event Listeners ---
+        
+        function handleJump() {
+            if (gameState !== 'playing') return;
+            
+            // Check if player is on a platform to allow jump
+            let canJump = false;
+            platforms.forEach(platform => {
+                const isOnThisPlatform = player.x < platform.x + platform.width &&
+                                       player.x + player.width > platform.x &&
+                                       Math.abs((player.y + player.height) - platform.y) < 5;
+                if(isOnThisPlatform) {
+                    canJump = true;
+                }
+            });
+
+            if(canJump) {
+                player.velocityY = -12; // Jump strength
+            }
+        }
+        
+        window.addEventListener('resize', () => {
+             if (gameState === 'start' || gameState === 'gameOver') {
+                resizeCanvas();
+                // Optionally redraw background/static elements
+             } else {
+                 // During gameplay, resizing can be tricky. A simple approach is to just end the game.
+                 // For a better UX, you'd need to pause and rescale all elements.
+                 endGame();
+             }
+        });
+        
+        // Controls
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                handleJump();
+            }
+        });
+        window.addEventListener('mousedown', handleJump);
+        window.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleJump();
+        });
+
+        // UI Buttons
+        startButton.addEventListener('click', startGame);
+        restartButton.addEventListener('click', startGame);
+
+        leaderboardButtonStart.addEventListener('click', fetchAndShowLeaderboard);
+        leaderboardButtonEnd.addEventListener('click', fetchAndShowLeaderboard);
+        closeLeaderboardButton.addEventListener('click', () => {
+            leaderboardScreen.classList.add('hidden');
+        });
+
+        submitScoreButton.addEventListener('click', async () => {
+            const playerName = playerNameInput.value.trim();
+            if (playerName) {
+                submitScoreButton.disabled = true;
+                submitScoreButton.textContent = "Submitting...";
+                await saveScore(playerName, score);
+                scoreSubmission.style.display = 'none';
+                postSubmissionButtons.style.display = 'block';
+                 submitScoreButton.disabled = false;
+                submitScoreButton.textContent = "Submit Score";
+            } else {
+                alert("Please enter a name!"); // Using a simple alert here for brevity, a custom modal is better.
+            }
+        });
+
+
+        // Initial setup
+        async function initializeGame() {
+            await initFirebase();
+            resizeCanvas();
+            init();
+        }
+
+        initializeGame();
+
+    </script>
+</body>
+</html>
+
